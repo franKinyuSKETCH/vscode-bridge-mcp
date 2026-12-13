@@ -1,0 +1,92 @@
+{
+  "name": "openbot-vscode-bridge",
+  "displayName": "OpenBot VS Code Bridge",
+  "description": "Lets local MCP agents (via vscode-bridge-mcp) read and edit your open VS Code tabs live, including unsaved and untitled ones, without saving to disk.",
+  "version": "0.1.0",
+  "publisher": "franKinyuSKETCH",
+  "author": "franKinyu_SKETCH",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI",
+    "Other"
+  ],
+  "keywords": [
+    "mcp",
+    "openbot",
+    "ai",
+    "agents",
+    "bridge"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "openbotBridge.copyContext",
+        "title": "Copy Selection / Context",
+        "category": "OpenBot"
+      },
+      {
+        "command": "openbotBridge.reconnect",
+        "title": "Reconnect MCP Bridge",
+        "category": "OpenBot"
+      },
+      {
+        "command": "openbotBridge.showStatus",
+        "title": "Show MCP Bridge Status",
+        "category": "OpenBot"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "openbotBridge.copyContext",
+          "group": "9_cutcopypaste@99"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "OpenBot VS Code Bridge",
+      "properties": {
+        "openbotBridge.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Connect this window to the local vscode-bridge-mcp server."
+        },
+        "openbotBridge.port": {
+          "type": "number",
+          "default": 9878,
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Port of the local vscode-bridge-mcp server on 127.0.0.1 (must match VSCODE_BRIDGE_PORT)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "package": "node package.mjs"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
+  },
+  "devDependencies": {
+    "@types/vscode": "1.90.0"
+  }
+}

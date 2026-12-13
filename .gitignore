@@ -1,0 +1,9 @@
+# Dependencies and build output
+node_modules/
+dist/
+*.vsix
+
+# VS Code test downloads and temp output
+.vscode-test/
+test-output/
+*.log

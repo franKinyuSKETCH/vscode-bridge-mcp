@@ -1,0 +1,30 @@
+{
+  "name": "vscode-bridge-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Live VS Code bridge for MCP agents: read and edit open tabs (including unsaved and untitled ones), selections and diagnostics without saving to disk.",
+  "license": "MIT",
+  "author": "franKinyu_SKETCH",
+  "workspaces": [
+    "mcp-server",
+    "vscode-extension"
+  ],
+  "scripts": {
+    "build": "npm run build -w mcp-server && npm run build -w vscode-extension",
+    "typecheck": "npm run typecheck -w mcp-server && npm run typecheck -w vscode-extension",
+    "package": "npm run package -w vscode-extension",
+    "test": "npm run typecheck && npm run build && npm run package && node --test --test-concurrency=1 \"test/*.test.mjs\"",
+    "test:e2e": "node test/e2e/run-e2e.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "@types/ws": "8.18.2",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "3.9.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

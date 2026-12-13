@@ -1,0 +1,25 @@
+{
+  "name": "vscode-bridge-mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "STDIO MCP server that exposes live VS Code windows (via the OpenBot VS Code Bridge extension) to MCP clients.",
+  "license": "MIT",
+  "author": "franKinyu_SKETCH",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "vscode-bridge-mcp": "dist/index.js"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "ws": "8.23.2",
+    "zod": "4.6.7"
+  }
+}
