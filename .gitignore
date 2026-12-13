@@ -1,0 +1,15 @@
+# Local progress notes (never published)
+_ANDAMENTO.md
+
+# Dependencies and build output
+node_modules/
+dist/
+*.vsix
+
+# VS Code test downloads and temp output
+.vscode-test/
+test-output/
+*.log
+
+# Recycle bin convention for this machine
+_LIXEIRA/
