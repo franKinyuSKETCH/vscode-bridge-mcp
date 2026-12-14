@@ -5,6 +5,15 @@
   "version": "0.2.0",
   "publisher": "franKinyuSKETCH",
   "author": "franKinyu_SKETCH",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/franKinyuSKETCH/vscode-bridge-mcp.git",
+    "directory": "vscode-extension"
+  },
+  "homepage": "https://github.com/franKinyuSKETCH/vscode-bridge-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/franKinyuSKETCH/vscode-bridge-mcp/issues"
+  },
   "license": "MIT",
   "private": true,
   "engines": {

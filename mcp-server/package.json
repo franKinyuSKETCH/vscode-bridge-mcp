@@ -5,6 +5,15 @@
   "description": "STDIO MCP server that exposes live VS Code windows (via the OpenBot VS Code Bridge extension) to MCP clients.",
   "license": "MIT",
   "author": "franKinyu_SKETCH",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/franKinyuSKETCH/vscode-bridge-mcp.git",
+    "directory": "mcp-server"
+  },
+  "homepage": "https://github.com/franKinyuSKETCH/vscode-bridge-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/franKinyuSKETCH/vscode-bridge-mcp/issues"
+  },
   "type": "module",
   "main": "dist/index.js",
   "bin": {
