@@ -2,16 +2,11 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import type { BridgeMethod, DocTarget, FolderInfo, WindowState } from "../../shared/protocol.js";
+import { HandlerError } from "./errors.js";
+import { listTerminals, readTerminal, runInTerminal, sendTerminalInput } from "./terminals.js";
 import { candidateUris, displayPath, openTabUris, sameUri, windowRemoteAuthority } from "./uris.js";
 
-export class HandlerError extends Error {
-  constructor(
-    public readonly code: string,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export { HandlerError };
 
 type Params = Record<string, unknown>;
 
@@ -497,6 +492,10 @@ const HANDLERS: Record<BridgeMethod, (p: Params) => Promise<unknown>> = {
   create_untitled: createUntitled,
   open_file: openFile,
   get_diagnostics: getDiagnostics,
+  list_terminals: listTerminals,
+  run_in_terminal: runInTerminal,
+  read_terminal: readTerminal,
+  send_terminal_input: sendTerminalInput,
 };
 
 export async function handle(method: string, params: Params): Promise<unknown> {

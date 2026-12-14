@@ -11,7 +11,7 @@ test("port already in use: server stays up and tools explain the problem", async
   const srv = await startServer({ port, dir: tmp.dir, waitListening: false });
   try {
     const { tools } = await srv.client.listTools();
-    assert.equal(tools.length, 7, "tools are registered even without the bridge port");
+    assert.equal(tools.length, 11, "tools are registered even without the bridge port");
     const res = await srv.client.callTool({ name: "get_context", arguments: {} });
     assert.equal(res.isError, true);
     assert.match(textOf(res), /BRIDGE_NOT_LISTENING/);

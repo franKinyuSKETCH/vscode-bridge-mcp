@@ -23,8 +23,12 @@ const EXPECTED_TOOLS = [
   "get_context",
   "get_diagnostics",
   "list_tabs",
+  "list_terminals",
   "open_file",
   "read_document",
+  "read_terminal",
+  "run_in_terminal",
+  "send_terminal_input",
 ];
 
 describe("vscode-bridge-mcp server", () => {
@@ -45,7 +49,7 @@ describe("vscode-bridge-mcp server", () => {
     tmp?.cleanup();
   });
 
-  test("MCP over STDIO: initialize and exactly the 7 tools", async () => {
+  test("MCP over STDIO: initialize and exactly the 11 tools", async () => {
     assert.equal(srv.client.getServerVersion()?.name, "vscode-bridge-mcp");
     const { tools } = await srv.client.listTools();
     assert.deepEqual(tools.map((t) => t.name).sort(), EXPECTED_TOOLS);
@@ -223,6 +227,62 @@ describe("vscode-bridge-mcp server", () => {
       const res = await srv.client.callTool({ name: "get_context", arguments: {} });
       assert.equal(res.isError, true);
       assert.match(textOf(res), /TIMEOUT/);
+    } finally {
+      await w.close();
+    }
+  });
+
+  test("terminal tools forward their params and get a longer timeout from waitSeconds", async () => {
+    const seen = [];
+    const w = await fakeWindow({
+      port,
+      token,
+      windowId: "win-term",
+      focused: true,
+      handler: async (method, params) => {
+        seen.push({ method, params });
+        // Slower than VSCODE_BRIDGE_TIMEOUT_MS (1500) but inside waitSeconds + margin.
+        if (method === "run_in_terminal") await sleep(2500);
+        return { executionId: "x-1", status: "finished", exitCode: 0, output: "hi" };
+      },
+    });
+    try {
+      const run = await srv.client.callTool({ name: "run_in_terminal", arguments: { command: "echo hi", waitSeconds: 5 } });
+      assert.notEqual(run.isError, true, textOf(run));
+      const r = jsonOf(run);
+      assert.equal(r.windowId, "win-term");
+      assert.equal(r.output, "hi");
+      assert.equal(r.exitCode, 0);
+      assert.deepEqual(seen[0], { method: "run_in_terminal", params: { command: "echo hi", waitSeconds: 5 } });
+
+      await srv.client.callTool({ name: "read_terminal", arguments: { executionId: "x-1", waitSeconds: 1 } });
+      assert.deepEqual(seen[1], { method: "read_terminal", params: { executionId: "x-1", waitSeconds: 1 } });
+
+      await srv.client.callTool({ name: "send_terminal_input", arguments: { terminalId: "t-1", key: "ctrl+c" } });
+      assert.deepEqual(seen[2], { method: "send_terminal_input", params: { terminalId: "t-1", key: "ctrl+c" } });
+
+      const bad = await srv.client.callTool({ name: "send_terminal_input", arguments: { key: "alt+f4" } });
+      assert.equal(bad.isError, true, "unknown keys are rejected by the schema");
+      assert.equal(seen.length, 3);
+    } finally {
+      await w.close();
+    }
+  });
+
+  test("terminal access errors from VS Code come back as tool errors", async () => {
+    const w = await fakeWindow({
+      port,
+      token,
+      windowId: "win-term-off",
+      focused: true,
+      handler: async () => {
+        throw Object.assign(new Error('setting openbotBridge.terminal.access is "off"'), { code: "TERMINAL_ACCESS_DENIED" });
+      },
+    });
+    try {
+      const res = await srv.client.callTool({ name: "list_terminals", arguments: {} });
+      assert.equal(res.isError, true);
+      assert.match(textOf(res), /TERMINAL_ACCESS_DENIED/);
     } finally {
       await w.close();
     }

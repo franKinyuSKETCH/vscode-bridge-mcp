@@ -3,6 +3,8 @@
 Live VS Code access for MCP agents. A tiny VS Code extension plus a lean STDIO MCP server let an agent
 read and edit what is **open right now** in your editor: unsaved buffers, untitled tabs, selections,
 cursors and diagnostics. Edits land as one undoable step (Ctrl+Z works) and **nothing is ever saved to disk**.
+Optionally (off by default) it can also run commands in the integrated terminal and read their output, so
+you watch every command live and the agent sees the result.
 
 [Português abaixo](#português)
 
@@ -36,13 +38,46 @@ flowchart LR
 | `create_untitled` | New unsaved tab with content and language |
 | `open_file` | Open a file (URI, Windows path, POSIX/WSL path, or relative) and optionally select a range |
 | `get_diagnostics` | Problems panel: `active`, `document`, `open` or `all`, with severity filter and limit |
+| `list_terminals` | Integrated terminals: id, name, shell integration, busy/idle, last command and exit code |
+| `run_in_terminal` | Run a command in a visible terminal (the `OpenBot` one by default), wait up to `waitSeconds` and return clean output + exit code |
+| `read_terminal` | Output of a command by `executionId`, or the last commands of a terminal (also the ones **you** typed); can wait for a running command |
+| `send_terminal_input` | Type text or press a key (`ctrl+c`, `ctrl+d`, `ctrl+z`, `enter`, `escape`, `tab`, `up`, `down`) in a terminal |
 
 Documents can be targeted by `uri` (`untitled:`, `file://`, `vscode-remote://`), `path` (Windows, POSIX or
 relative to a workspace folder) or `title` (tab label). In a WSL window, `C:\x` becomes `/mnt/c/x`.
 
+## Terminal (opt-in)
+
+The terminal tools are **off by default**. Turn them on in your **user** settings (a workspace's
+`.vscode/settings.json` cannot do it, the setting is application-scoped):
+
+```json
+"openbotBridge.terminal.access": "readWrite"
+```
+
+| Value | Allows |
+| --- | --- |
+| `off` (default) | Nothing: every terminal tool returns `TERMINAL_ACCESS_DENIED` |
+| `read` | `list_terminals` and `read_terminal` only |
+| `readWrite` | Also `run_in_terminal` and `send_terminal_input` (refused in an untrusted workspace) |
+
+How it behaves:
+
+- Commands run in a **visible** terminal named `OpenBot` (created on first use, reused while idle), so you
+  see everything the agent types. A busy terminal is never interrupted: you get `TERMINAL_BUSY`.
+- Output and exit code come from VS Code **shell integration** (VS Code 1.93+, on by default for pwsh,
+  PowerShell, bash, zsh and fish). Escape sequences are stripped; long output keeps the tail
+  (`maxChars`, default 20000). Long builds: `run_in_terminal` returns `status: "running"` with an
+  `executionId`, then `read_terminal` waits for the end.
+- Commands **you** type in any terminal are recorded too (`source: "user"`), so you can build by hand and
+  ask the agent to read the result. History keeps the last 30 commands per terminal.
+- Limits: **PowerShell reports only `0` or `1`** as exit code (any failure is `1`); bash/zsh report the real
+  code. Shells without shell integration (for example `cmd.exe`) still receive the command, but output
+  can't be captured (`captured: false`).
+
 ## Install
 
-Requirements: Node 20+ (Node 22+ to run the tests), VS Code 1.90+.
+Requirements: Node 20+ (Node 22+ to run the tests), VS Code 1.93+.
 
 ```bash
 npm install
@@ -50,7 +85,7 @@ npm run build      # mcp-server/dist/index.js + vscode-extension/dist/extension.
 npm run package    # dist/openbot-vscode-bridge-<version>.vsix
 ```
 
-1. Install the extension: `code --install-extension dist/openbot-vscode-bridge-0.1.0.vsix`
+1. Install the extension: `code --install-extension dist/openbot-vscode-bridge-0.2.0.vsix`
    (or Extensions view > `...` > Install from VSIX). The status bar shows `OpenBot MCP: Off` until the server runs.
 2. Add the server to your MCP client (STDIO):
 
@@ -75,7 +110,8 @@ npm run package    # dist/openbot-vscode-bridge-<version>.vsix
 | `VSCODE_BRIDGE_PORT` | server env (and extension host env) | `9878` |
 | `openbotBridge.port` | VS Code setting (must match the server) | `9878` |
 | `openbotBridge.enabled` | VS Code setting | `true` |
-| `VSCODE_BRIDGE_TIMEOUT_MS` | server env, per request | `15000` |
+| `openbotBridge.terminal.access` | VS Code **user** setting: `off`, `read`, `readWrite` | `off` |
+| `VSCODE_BRIDGE_TIMEOUT_MS` | server env, per request (terminal waits add `waitSeconds` + 15 s) | `15000` |
 | `VSCODE_BRIDGE_DIR` | both: folder of the token file | see below |
 
 Commands: **OpenBot: Copy Selection / Context** (also in the editor context menu), **OpenBot: Reconnect MCP
@@ -90,7 +126,10 @@ Bridge**, **OpenBot: Show MCP Bridge Status** (click the status bar item).
   `%LOCALAPPDATA%\vscode-bridge-mcp\token` on Windows (ACL limited to the current user) or
   `$XDG_STATE_HOME/vscode-bridge-mcp/token` / `~/.local/state/vscode-bridge-mcp/token` (mode 600) elsewhere.
   Delete the file to rotate it.
-- No shell or command execution tool, no telemetry, no network calls besides the local socket.
+- Running commands is **opt-in** (`openbotBridge.terminal.access`, default `off`), user-scope only, refused in
+  untrusted workspaces, and always happens in a visible terminal. With `readWrite`, an agent that can reach
+  this server can run anything your shell can: turn it on only for agents you trust.
+- No telemetry, no network calls besides the local socket.
 - Edits never save. A document with autosave enabled in VS Code will still be saved by VS Code itself.
 
 ## Development
@@ -113,7 +152,8 @@ MIT © franKinyu_SKETCH
 Acesso ao VS Code ao vivo pra agentes MCP. Uma extensão pequena + um servidor MCP STDIO enxuto deixam o
 agente ler e editar o que está **aberto agora** no editor: buffers não salvos, abas sem título, seleção,
 cursor e diagnósticos (aba Problemas). A edição entra como um passo só de desfazer (Ctrl+Z funciona) e
-**nada é salvo no disco**.
+**nada é salvo no disco**. Opcionalmente (desligado por padrão) também roda comandos no terminal integrado
+e lê a saída: você acompanha tudo ao vivo e o agente vê o resultado.
 
 ### Como funciona
 
@@ -132,10 +172,26 @@ cursor e diagnósticos (aba Problemas). A edição entra como um passo só de de
 `get_diagnostics` (detalhes na tabela em inglês acima). O documento pode ser indicado por `uri`, `path`
 (Windows, POSIX ou relativo à pasta do workspace) ou `title` (nome da aba). Em janela WSL, `C:\x` vira `/mnt/c/x`.
 
+Terminal: `list_terminals`, `run_in_terminal`, `read_terminal`, `send_terminal_input`.
+
+### Terminal (opcional)
+
+- **Desligado por padrão.** Pra ligar, nas configurações de **usuário** (o `.vscode/settings.json` de um
+  projeto não consegue ligar): `"openbotBridge.terminal.access": "readWrite"`. Com `"read"` o agente só
+  lista e lê; com `"off"` nada funciona. Em workspace não confiável, rodar comando é recusado.
+- O comando roda num terminal **visível** chamado `OpenBot` (criado na primeira vez e reaproveitado quando
+  livre). Terminal ocupado nunca é interrompido (`TERMINAL_BUSY`).
+- Saída e código de saída vêm do *shell integration* do VS Code (1.93+; já vem ligado no pwsh, PowerShell,
+  bash, zsh e fish). Build demorado devolve `status: "running"` + `executionId`, e o `read_terminal` espera acabar.
+- O que **você** digita em qualquer terminal também fica registrado (`source: "user"`): dá pra compilar na mão e
+  pedir pro agente ler o resultado.
+- Limites: o **PowerShell só informa `0` ou `1`** (qualquer erro vira `1`); bash/zsh dão o código real.
+  Shell sem *shell integration* (ex.: `cmd.exe`) recebe o comando, mas a saída não é capturada (`captured: false`).
+
 ### Instalar
 
 1. `npm install`, `npm run build`, `npm run package`.
-2. Instalar a extensão: `code --install-extension dist/openbot-vscode-bridge-0.1.0.vsix`.
+2. Instalar a extensão: `code --install-extension dist/openbot-vscode-bridge-0.2.0.vsix`.
 3. Configurar o cliente MCP com `node /caminho/absoluto/mcp-server/dist/index.js` (exemplo JSON acima).
    O `index.js` é autossuficiente: pra outra máquina, basta copiar esse arquivo.
 
@@ -145,7 +201,9 @@ cursor e diagnósticos (aba Problemas). A edição entra como um passo só de de
 - Conexão com header `Origin` é recusada (`403`), e o `Host` precisa ser `127.0.0.1`/`localhost`.
 - Token aleatório por usuário no header `x-vscode-bridge-token`, guardado em
   `%LOCALAPPDATA%\vscode-bridge-mcp\token` (permissão só do usuário). Apagar o arquivo gera outro.
-- Sem ferramenta de shell/comando, sem telemetria, sem rede externa.
+- Rodar comando é opcional (`openbotBridge.terminal.access`, padrão `off`) e sempre num terminal visível. Com
+  `readWrite`, qualquer agente que alcance este servidor roda o que o seu shell roda: ligar só pra agentes de confiança.
+- Sem telemetria, sem rede externa.
 - Nunca salva. Se o autosave do VS Code estiver ligado, quem salva é o próprio VS Code.
 
 ### Licença

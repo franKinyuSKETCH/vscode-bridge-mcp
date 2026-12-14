@@ -1,6 +1,6 @@
 {
   "name": "vscode-bridge-mcp-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "STDIO MCP server that exposes live VS Code windows (via the OpenBot VS Code Bridge extension) to MCP clients.",
   "license": "MIT",
