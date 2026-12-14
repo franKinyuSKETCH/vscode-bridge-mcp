@@ -2,7 +2,7 @@
   "name": "openbot-vscode-bridge",
   "displayName": "OpenBot VS Code Bridge",
   "description": "Lets local MCP agents (via vscode-bridge-mcp) read and edit your open VS Code tabs live, including unsaved and untitled ones, and (opt-in) run and read terminal commands.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "franKinyuSKETCH",
   "author": "franKinyu_SKETCH",
   "repository": {
