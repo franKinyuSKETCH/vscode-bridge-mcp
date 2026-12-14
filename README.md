@@ -74,6 +74,16 @@ How it behaves:
 - Limits: **PowerShell reports only `0` or `1`** as exit code (any failure is `1`); bash/zsh report the real
   code. Shells without shell integration (for example `cmd.exe`) still receive the command, but output
   can't be captured (`captured: false`).
+- **bash: empty output with exit code 0?** VS Code's bash integration wraps only the first entry of a
+  `PROMPT_COMMAND` array. Prompt tools such as oh-my-posh turn it into an array with several entries, and the
+  extra entries make VS Code mark the command as started only after it finished, so no output is read (VS Code's
+  own terminal features lose it too). Fix it in `~/.bashrc`, after the prompt tool's `init` line:
+
+  ```bash
+  if [ "${TERM_PROGRAM:-}" = vscode ] && [ "${#PROMPT_COMMAND[@]}" -gt 1 ]; then
+    __pc="$(printf '%s\n' "${PROMPT_COMMAND[@]}")"; unset PROMPT_COMMAND; PROMPT_COMMAND="$__pc"; unset __pc
+  fi
+  ```
 
 ## Install
 
@@ -85,7 +95,7 @@ npm run build      # mcp-server/dist/index.js + vscode-extension/dist/extension.
 npm run package    # dist/openbot-vscode-bridge-<version>.vsix
 ```
 
-1. Install the extension: `code --install-extension dist/openbot-vscode-bridge-0.2.0.vsix`
+1. Install the extension: `code --install-extension dist/openbot-vscode-bridge-0.2.1.vsix`
    (or Extensions view > `...` > Install from VSIX). The status bar shows `OpenBot MCP: Off` until the server runs.
 2. Add the server to your MCP client (STDIO):
 
@@ -187,11 +197,14 @@ Terminal: `list_terminals`, `run_in_terminal`, `read_terminal`, `send_terminal_i
   pedir pro agente ler o resultado.
 - Limites: o **PowerShell só informa `0` ou `1`** (qualquer erro vira `1`); bash/zsh dão o código real.
   Shell sem *shell integration* (ex.: `cmd.exe`) recebe o comando, mas a saída não é capturada (`captured: false`).
+- **bash com saída vazia e código 0?** O VS Code só embrulha o primeiro item do `PROMPT_COMMAND`. O oh-my-posh
+  (e parecidos) deixa vários itens, e aí o VS Code marca o comando como iniciado só depois que ele acabou. Solução:
+  o bloco `if ... PROMPT_COMMAND ...` da seção em inglês, no `~/.bashrc`, depois da linha `init` do prompt.
 
 ### Instalar
 
 1. `npm install`, `npm run build`, `npm run package`.
-2. Instalar a extensão: `code --install-extension dist/openbot-vscode-bridge-0.2.0.vsix`.
+2. Instalar a extensão: `code --install-extension dist/openbot-vscode-bridge-0.2.1.vsix`.
 3. Configurar o cliente MCP com `node /caminho/absoluto/mcp-server/dist/index.js` (exemplo JSON acima).
    O `index.js` é autossuficiente: pra outra máquina, basta copiar esse arquivo.
 

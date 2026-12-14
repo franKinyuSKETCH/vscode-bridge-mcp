@@ -30,6 +30,10 @@ interface ExecRecord {
   rawDropped: number;
   ended: boolean;
   streamDone: boolean;
+  /** Output streams still being read for this record (more than one after adopting a re-detected execution). */
+  openStreams: number;
+  /** An agent command waiting for its start event; see adoptPending(). */
+  awaitingStart: boolean;
   waiters: (() => void)[];
 }
 
@@ -39,6 +43,8 @@ interface TermInfo {
   createdByAgent: boolean;
   closed: boolean;
   history: ExecRecord[];
+  /** Agent command sent with executeCommand whose start event has not been seen yet. */
+  pending?: ExecRecord;
 }
 
 const RAW_CAP = 1_000_000; // characters of raw output kept per execution (tail)
@@ -120,6 +126,8 @@ function newRecord(t: TermInfo, commandLine: string, source: "agent" | "user", c
     rawDropped: 0,
     ended: !captured,
     streamDone: !captured,
+    openStreams: 0,
+    awaitingStart: false,
     waiters: [],
   };
   t.history.push(rec);
@@ -133,17 +141,42 @@ function track(terminal: vscode.Terminal, execution: vscode.TerminalShellExecuti
   if (existing) return existing;
   const t = info(terminal);
   const rec = newRecord(t, commandLine ?? execution.commandLine?.value ?? "", source, true, execution.cwd);
+  attach(rec, execution);
+  return rec;
+}
+
+/** Links an execution to a record and reads its output into it. */
+function attach(rec: ExecRecord, execution: vscode.TerminalShellExecution): void {
   byExecution.set(execution, rec);
+  rec.openStreams++;
   void (async () => {
     try {
       for await (const data of execution.read()) append(rec, data);
     } catch {
       /* stream closed */
     } finally {
-      rec.streamDone = true;
+      rec.openStreams--;
+      if (rec.openStreams <= 0 && rec.ended) rec.streamDone = true;
       settle(rec);
     }
   })();
+}
+
+/**
+ * Some prompts (oh-my-posh, starship, custom PROMPT_COMMAND) hide the shell integration
+ * mark that names the command line. VS Code then reports the agent's command as a new
+ * execution instead of the one executeCommand returned, and that one never ends.
+ * When a terminal has an agent command waiting to start, the next execution that starts
+ * there is that command: read it into the agent's record.
+ */
+function adoptPending(t: TermInfo, execution: vscode.TerminalShellExecution): ExecRecord | undefined {
+  const rec = t.pending;
+  if (!rec) return undefined;
+  t.pending = undefined;
+  rec.awaitingStart = false;
+  if (rec.ended) return undefined;
+  attach(rec, execution);
+  if (!rec.cwd && execution.cwd) rec.cwd = displayPath(execution.cwd) ?? execution.cwd.toString();
   return rec;
 }
 
@@ -152,6 +185,8 @@ function endRecord(rec: ExecRecord, exitCode: number | undefined): void {
   rec.ended = true;
   rec.endedAt = Date.now();
   rec.exitCode = exitCode ?? null;
+  if (rec.term.pending === rec) rec.term.pending = undefined;
+  if (rec.openStreams <= 0) rec.streamDone = true;
   if (!rec.streamDone) {
     setTimeout(() => {
       rec.streamDone = true;
@@ -178,6 +213,15 @@ export function initTerminals(): vscode.Disposable {
       terms.delete(terminal);
     }),
     vscode.window.onDidStartTerminalShellExecution((e) => {
+      const t = info(e.terminal);
+      const known = byExecution.get(e.execution);
+      if (known) {
+        // The normal case: the execution executeCommand returned has started.
+        if (t.pending === known) t.pending = undefined;
+        known.awaitingStart = false;
+        return;
+      }
+      if (adoptPending(t, e.execution)) return;
       const rec = track(e.terminal, e.execution, "user");
       // The start event can bring a more accurate cwd than the one known at executeCommand time.
       if (!rec.cwd && e.execution.cwd) rec.cwd = displayPath(e.execution.cwd) ?? e.execution.cwd.toString();
@@ -398,6 +442,8 @@ export async function runInTerminal(p: Params) {
   const rec = track(t.terminal, execution, "agent", command);
   rec.source = "agent";
   rec.commandLine = command;
+  rec.awaitingStart = true;
+  t.pending = rec;
   await waitFinished(rec, waitMs);
   const view = execView(rec, maxChars);
   if (view.status === "running") {

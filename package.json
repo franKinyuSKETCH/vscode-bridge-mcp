@@ -1,6 +1,6 @@
 {
   "name": "vscode-bridge-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Live VS Code bridge for MCP agents: read and edit open tabs (including unsaved and untitled ones), selections, diagnostics and (opt-in) the integrated terminal, without saving to disk.",
   "license": "MIT",
