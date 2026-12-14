@@ -1,14 +1,14 @@
 {
   "name": "openbot-vscode-bridge",
   "displayName": "OpenBot VS Code Bridge",
-  "description": "Lets local MCP agents (via vscode-bridge-mcp) read and edit your open VS Code tabs live, including unsaved and untitled ones, without saving to disk.",
-  "version": "0.1.0",
+  "description": "Lets local MCP agents (via vscode-bridge-mcp) read and edit your open VS Code tabs live, including unsaved and untitled ones, and (opt-in) run and read terminal commands.",
+  "version": "0.2.0",
   "publisher": "franKinyuSKETCH",
   "author": "franKinyu_SKETCH",
   "license": "MIT",
   "private": true,
   "engines": {
-    "vscode": "^1.90.0"
+    "vscode": "^1.93.0"
   },
   "categories": [
     "AI",
@@ -74,6 +74,22 @@
           "minimum": 1,
           "maximum": 65535,
           "description": "Port of the local vscode-bridge-mcp server on 127.0.0.1 (must match VSCODE_BRIDGE_PORT)."
+        },
+        "openbotBridge.terminal.access": {
+          "type": "string",
+          "enum": [
+            "off",
+            "read",
+            "readWrite"
+          ],
+          "enumDescriptions": [
+            "Agents cannot see or use terminals.",
+            "Agents can list terminals and read the commands and output recorded through shell integration.",
+            "Agents can also run commands and send keys (Ctrl+C) in terminals. Never in untrusted workspaces."
+          ],
+          "default": "off",
+          "scope": "application",
+          "markdownDescription": "What MCP agents may do with this window's terminals. Output is read through [shell integration](https://code.visualstudio.com/docs/terminal/shell-integration) (pwsh, bash, zsh, fish). User setting only, so a workspace cannot turn it on."
         }
       }
     }
@@ -87,6 +103,6 @@
     "ws": "8.23.2"
   },
   "devDependencies": {
-    "@types/vscode": "1.90.0"
+    "@types/vscode": "1.93.0"
   }
 }

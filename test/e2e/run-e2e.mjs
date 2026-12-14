@@ -1,5 +1,5 @@
 // End-to-end test: a real VS Code (downloaded once into .vscode-test/, isolated profile) loads the
-// extension, connects to the real MCP server, and the 7 tools are exercised over MCP STDIO.
+// extension, connects to the real MCP server, and the 11 tools (terminals included) are exercised over MCP STDIO.
 // Run with: npm run test:e2e   (opens a VS Code window for ~10-20 s)
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -163,6 +163,110 @@ async function driver() {
     assert.ok(all.returned <= 1);
   });
 
+  // ------------------------------------------------------------- terminals
+  const win = process.platform === "win32";
+  const cmd = win
+    ? { fail: 'cmd /c "exit 3"', slow: "Start-Sleep -Seconds 3; echo done-late", hang: "Start-Sleep -Seconds 60", ask: "$x = Read-Host 'name'; echo \"hi $x\"" }
+    : { fail: 'sh -c "exit 3"', slow: "sleep 3; echo done-late", hang: "sleep 60", ask: 'read x; echo "hi $x"' };
+
+  await check("terminal tools are off by default (opt-in setting)", async () => {
+    const r = await call("list_terminals");
+    assert.equal(r.isError, true);
+    assert.match(textOf(r), /TERMINAL_ACCESS_DENIED/);
+  });
+
+  await check('access "read" allows listing but not running', async () => {
+    await host("terminalAccess", { value: "read" });
+    await sleep(300);
+    const list = await callJson("list_terminals");
+    assert.equal(list.access, "read");
+    const run = await call("run_in_terminal", { command: "echo nope" });
+    assert.equal(run.isError, true);
+    assert.match(textOf(run), /TERMINAL_ACCESS_DENIED/);
+    await host("terminalAccess", { value: "readWrite" });
+    await sleep(300);
+  });
+
+  let termId;
+  await check("run_in_terminal: new OpenBot terminal, output and exit code 0", async () => {
+    const r = await callJson("run_in_terminal", { command: "echo bridge-e2e-ok", waitSeconds: 30 });
+    assert.equal(r.created, true);
+    assert.equal(r.terminalName, "OpenBot");
+    assert.equal(r.captured, true, `shell integration active: ${JSON.stringify(r)}`);
+    assert.equal(r.status, "finished");
+    assert.equal(r.exitCode, 0);
+    assert.match(r.output, /bridge-e2e-ok/);
+    assert.ok(!/\x1b/.test(r.output), "no escape sequences in output");
+    termId = r.terminalId;
+  });
+
+  await check("run_in_terminal reuses the idle terminal and reports a failing exit code", async () => {
+    const r = await callJson("run_in_terminal", { command: cmd.fail, waitSeconds: 30 });
+    assert.equal(r.created, false);
+    assert.equal(r.terminalId, termId);
+    // PowerShell's shell integration only reports success (0) or failure (1); bash/zsh report the real code.
+    assert.equal(r.exitCode, win ? 1 : 3);
+  });
+
+  let slowId;
+  await check("long command: running status, TERMINAL_BUSY guard, then read_terminal waits for the end", async () => {
+    const r = await callJson("run_in_terminal", { command: cmd.slow, waitSeconds: 0.5 });
+    assert.equal(r.status, "running");
+    slowId = r.executionId;
+    const busy = await call("run_in_terminal", { command: "echo x", terminalId: termId });
+    assert.equal(busy.isError, true);
+    assert.match(textOf(busy), /TERMINAL_BUSY/);
+    const done = await callJson("read_terminal", { executionId: slowId, waitSeconds: 20 });
+    assert.equal(done.status, "finished");
+    assert.equal(done.exitCode, 0);
+    assert.match(done.output, /done-late/);
+  });
+
+  await check("send_terminal_input answers a prompt", async () => {
+    const r = await callJson("run_in_terminal", { command: cmd.ask, terminalId: termId, waitSeconds: 1.5 });
+    assert.equal(r.status, "running");
+    await callJson("send_terminal_input", { terminalId: termId, text: "frank" });
+    const done = await callJson("read_terminal", { executionId: r.executionId, waitSeconds: 15 });
+    assert.equal(done.status, "finished");
+    assert.match(done.output, /hi frank/);
+  });
+
+  await check("send_terminal_input ctrl+c stops a hanging command", async () => {
+    const r = await callJson("run_in_terminal", { command: cmd.hang, terminalId: termId, waitSeconds: 1 });
+    assert.equal(r.status, "running");
+    await callJson("send_terminal_input", { terminalId: termId, key: "ctrl+c" });
+    const done = await callJson("read_terminal", { executionId: r.executionId, waitSeconds: 15 });
+    assert.equal(done.status, "finished");
+  });
+
+  await check("commands the user types are recorded too (read_terminal active)", async () => {
+    await host("userTypes", { text: "echo typed-by-user" });
+    const end = Date.now() + 20000;
+    let last;
+    for (;;) {
+      const r = await callJson("read_terminal", { terminalId: "active", last: 1, waitSeconds: 5 });
+      last = r.executions[0];
+      if (last?.commandLine.includes("typed-by-user") && last.status === "finished") break;
+      if (Date.now() > end) throw new Error(`user command not recorded: ${JSON.stringify(last)}`);
+      await sleep(250);
+    }
+    assert.equal(last.source, "user");
+    assert.match(last.output, /typed-by-user/);
+    const hist = await callJson("read_terminal", { terminalId: termId, last: 10 });
+    assert.ok(hist.executions.length >= 6, `history kept: ${hist.executions.length}`);
+  });
+
+  await check("list_terminals shows the agent terminal with shell integration", async () => {
+    const r = await callJson("list_terminals");
+    const t = r.terminals.find((x) => x.terminalId === termId);
+    assert.ok(t, JSON.stringify(r));
+    assert.equal(t.createdByAgent, true);
+    assert.equal(t.shellIntegration, true);
+    assert.equal(t.busy, false);
+    assert.equal(r.activeTerminalId, termId);
+  });
+
+  await host("disposeTerminals");
   await host("finish");
 }
 

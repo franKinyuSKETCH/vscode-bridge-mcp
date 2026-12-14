@@ -42,9 +42,10 @@ function readZip(buf) {
 
 test(".vsix is produced and contains only the bundled extension", () => {
   const dist = join(ROOT, "dist");
-  const vsix = readdirSync(dist).filter((f) => f.endsWith(".vsix"));
-  assert.equal(vsix.length, 1, `exactly one .vsix in ${dist}`);
-  const file = join(dist, vsix[0]);
+  const { version } = JSON.parse(readFileSync(join(ROOT, "vscode-extension", "package.json"), "utf8"));
+  const name = `openbot-vscode-bridge-${version}.vsix`;
+  assert.ok(readdirSync(dist).includes(name), `${name} in ${dist}`);
+  const file = join(dist, name);
   assert.ok(statSync(file).size < 2 * 1024 * 1024, ".vsix stays small");
 
   const zip = readZip(readFileSync(file));
@@ -59,6 +60,9 @@ test(".vsix is produced and contains only the bundled extension", () => {
   assert.deepEqual(pkg.extensionKind, ["ui"], "runs on the UI side so Remote-WSL windows reach the local bridge");
   assert.ok(pkg.activationEvents.includes("onStartupFinished"));
   assert.equal(pkg.main, "./dist/extension.js");
+  const access = pkg.contributes.configuration.properties["openbotBridge.terminal.access"];
+  assert.equal(access.default, "off", "terminal access is opt-in");
+  assert.equal(access.scope, "application", "a workspace cannot turn terminal access on");
 
   const js = zip.get("extension/dist/extension.js")().toString("utf8");
   assert.ok(!/require\(["']ws["']\)/.test(js), "ws is bundled, not required at runtime");

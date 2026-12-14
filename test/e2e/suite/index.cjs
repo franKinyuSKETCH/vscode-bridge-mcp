@@ -27,10 +27,19 @@ async function run() {
       await sleep(50);
       continue;
     }
-    const { cmd, uri } = JSON.parse(fs.readFileSync(cmdFile, "utf8"));
+    const { cmd, uri, value, text } = JSON.parse(fs.readFileSync(cmdFile, "utf8"));
     let result = { ok: true };
     try {
-      if (cmd === "undo") {
+      if (cmd === "terminalAccess") {
+        await vscode.workspace.getConfiguration("openbotBridge").update("terminal.access", value, vscode.ConfigurationTarget.Global);
+      } else if (cmd === "userTypes") {
+        // Simulates the user typing a command in their own active terminal.
+        const term = vscode.window.activeTerminal;
+        if (!term) throw new Error("no active terminal");
+        term.sendText(text, true);
+      } else if (cmd === "disposeTerminals") {
+        for (const t of vscode.window.terminals) t.dispose();
+      } else if (cmd === "undo") {
         const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri);
         if (!doc) throw new Error(`document ${uri} not found`);
         await vscode.window.showTextDocument(doc, { preview: false });

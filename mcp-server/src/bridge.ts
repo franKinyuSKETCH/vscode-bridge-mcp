@@ -306,8 +306,10 @@ export class Bridge {
     return [...this.windows.values()];
   }
 
-  request(conn: WindowConn, method: BridgeMethod, params: Record<string, unknown>): Promise<unknown> {
-    const timeoutMs = this.opts.requestTimeoutMs ?? 15000;
+  /** Sends a request to a window. `timeoutMs` overrides the default (never goes below it). */
+  request(conn: WindowConn, method: BridgeMethod, params: Record<string, unknown>, timeoutMs?: number): Promise<unknown> {
+    const base = this.opts.requestTimeoutMs ?? 15000;
+    timeoutMs = Math.max(base, timeoutMs ?? 0);
     const id = this.nextId++;
     const msg: RequestMessage = { type: "request", id, method, params };
     return new Promise((resolve, reject) => {

@@ -17,7 +17,14 @@ export type BridgeMethod =
   | "edit_document"
   | "create_untitled"
   | "open_file"
-  | "get_diagnostics";
+  | "get_diagnostics"
+  | "list_terminals"
+  | "run_in_terminal"
+  | "read_terminal"
+  | "send_terminal_input";
+
+/** Value of the openbotBridge.terminal.access setting. */
+export type TerminalAccess = "off" | "read" | "readWrite";
 
 export interface FolderInfo {
   name: string;

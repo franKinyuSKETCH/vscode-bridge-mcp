@@ -4,6 +4,7 @@ import { DEFAULT_PORT } from "../../shared/protocol.js";
 import { readOrCreateToken } from "../../shared/token.js";
 import { BridgeClient, type BridgeStatus } from "./client.js";
 import { handle, windowState } from "./handlers.js";
+import { initTerminals } from "./terminals.js";
 
 let client: BridgeClient | undefined;
 
@@ -54,8 +55,11 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.onDidChangeActiveTextEditor(() => c.pushState()),
     vscode.workspace.onDidChangeWorkspaceFolders(() => c.pushState()),
     vscode.workspace.onDidSaveTextDocument(() => c.pushState()),
+    // Dirty flag and labels of the active tab change while typing: keep the server's summary fresh.
+    vscode.window.tabGroups.onDidChangeTabs(() => c.pushState()),
+    initTerminals(),
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (!e.affectsConfiguration("openbotBridge")) return;
+      if (!e.affectsConfiguration("openbotBridge.enabled") && !e.affectsConfiguration("openbotBridge.port")) return;
       if (enabled()) c.reconnect();
       else c.stop();
     }),

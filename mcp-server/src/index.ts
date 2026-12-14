@@ -48,9 +48,9 @@ function fail(err: unknown): ToolResult {
   return { content: [{ type: "text", text: `Error [${e.code}]: ${e.message}` }], isError: true };
 }
 
-async function call(windowId: string | undefined, method: BridgeMethod, params: Record<string, unknown>) {
+async function call(windowId: string | undefined, method: BridgeMethod, params: Record<string, unknown>, timeoutMs?: number) {
   const conn = bridge.pick(windowId);
-  const result = await bridge.request(conn, method, params);
+  const result = await bridge.request(conn, method, params, timeoutMs);
   return { conn, result };
 }
 
@@ -82,7 +82,9 @@ const server = new McpServer(
     instructions:
       "Live access to the user's open VS Code windows through the OpenBot VS Code Bridge extension. " +
       "Works on unsaved and untitled tabs; edits are undoable with Ctrl+Z and never saved to disk. " +
-      "Lines and columns are 1-based. Start with get_context.",
+      "Lines and columns are 1-based. Start with get_context. " +
+      "Terminal tools (list_terminals, run_in_terminal, read_terminal, send_terminal_input) work only when the user enabled " +
+      "openbotBridge.terminal.access; commands run in a visible terminal the user can watch.",
   },
 );
 
@@ -275,6 +277,133 @@ server.registerTool(
   async ({ windowId, ...params }) => {
     try {
       const { conn, result } = await call(windowId, "get_diagnostics", clean(params));
+      return ok(json({ windowId: conn.windowId, ...(result as object) }));
+    } catch (err) {
+      return fail(err);
+    }
+  },
+);
+
+// ---------------------------------------------------------------- terminals
+
+const terminalIdArg = z
+  .string()
+  .optional()
+  .describe('Terminal id from list_terminals (e.g. "t-2"), its exact name, or "active" for the focused terminal.');
+const outputMaxChars = z
+  .number()
+  .int()
+  .min(100)
+  .max(500000)
+  .optional()
+  .describe("Max characters of output per command; the end of the output is kept (default 20000).");
+/** Extra time the window may need on top of waitSeconds (shell integration startup, I/O). */
+const TERMINAL_MARGIN_MS = 15000;
+
+server.registerTool(
+  "list_terminals",
+  {
+    title: "List VS Code terminals",
+    description:
+      "Terminals of a VS Code window: id, name, active, shell integration, cwd, busy, and the last command with its status " +
+      "and exit code. Also returns the access level the user allowed (off, read, readWrite).",
+    inputSchema: { windowId: windowIdArg },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  async ({ windowId }) => {
+    try {
+      const { conn, result } = await call(windowId, "list_terminals", {});
+      return ok(json({ windowId: conn.windowId, ...(result as object) }));
+    } catch (err) {
+      return fail(err);
+    }
+  },
+);
+
+server.registerTool(
+  "run_in_terminal",
+  {
+    title: "Run command in VS Code terminal",
+    description:
+      "Runs a shell command in a visible VS Code terminal so the user can watch, then returns its output and exit code. " +
+      'By default reuses an idle "OpenBot" terminal (or creates one); pass terminalId to use another one (e.g. "active"). ' +
+      "Refuses a terminal that is still running something. If the command takes longer than waitSeconds, returns " +
+      'status "running" and an executionId: follow it with read_terminal. Needs openbotBridge.terminal.access = readWrite. ' +
+      "In a Remote-WSL window the command runs in WSL.",
+    inputSchema: {
+      windowId: windowIdArg,
+      command: z.string().min(1).describe("Command line to run, e.g. \"cmake --build build\" or \"python main.py\"."),
+      terminalId: terminalIdArg,
+      newTerminal: z.boolean().optional().describe("Always open a new terminal (default false)."),
+      name: z.string().optional().describe('Name of a new terminal (default "OpenBot").'),
+      cwd: z.string().optional().describe("Working folder of a new terminal (ignored for existing ones; add cd to the command instead)."),
+      shellPath: z.string().optional().describe("Shell executable for a new terminal (default: the user's default profile)."),
+      waitSeconds: z.number().min(0).max(600).optional().describe("How long to wait for the command to finish (default 20)."),
+      maxChars: outputMaxChars,
+      show: z.boolean().optional().describe("Reveal the terminal panel without taking focus (default true)."),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  async ({ windowId, ...params }) => {
+    try {
+      const waitMs = (params.waitSeconds ?? 20) * 1000;
+      const { conn, result } = await call(windowId, "run_in_terminal", clean(params), waitMs + TERMINAL_MARGIN_MS);
+      return ok(json({ windowId: conn.windowId, ...(result as object) }));
+    } catch (err) {
+      return fail(err);
+    }
+  },
+);
+
+server.registerTool(
+  "read_terminal",
+  {
+    title: "Read VS Code terminal output",
+    description:
+      "Reads commands recorded in a terminal (including the ones the user typed) with their output and exit code. " +
+      "Pass executionId to follow one command (from run_in_terminal), or terminalId plus last=N for the latest N commands " +
+      '(default: the active terminal, last 1). waitSeconds waits for a running command to finish. Needs access "read".',
+    inputSchema: {
+      windowId: windowIdArg,
+      terminalId: terminalIdArg,
+      executionId: z.string().optional().describe('Execution id, e.g. "x-7".'),
+      last: z.number().int().min(1).max(30).optional().describe("How many recent commands to return (default 1)."),
+      waitSeconds: z.number().min(0).max(600).optional().describe("Wait up to N seconds for the command to finish (default 0)."),
+      maxChars: outputMaxChars,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  async ({ windowId, ...params }) => {
+    try {
+      const waitMs = (params.waitSeconds ?? 0) * 1000;
+      const { conn, result } = await call(windowId, "read_terminal", clean(params), waitMs + TERMINAL_MARGIN_MS);
+      return ok(json({ windowId: conn.windowId, ...(result as object) }));
+    } catch (err) {
+      return fail(err);
+    }
+  },
+);
+
+server.registerTool(
+  "send_terminal_input",
+  {
+    title: "Send input to VS Code terminal",
+    description:
+      "Types text into a terminal (answering a prompt, feeding a REPL) and/or sends a key: ctrl+c stops the running command. " +
+      'Output is not returned: use read_terminal. Needs access "readWrite".',
+    inputSchema: {
+      windowId: windowIdArg,
+      terminalId: terminalIdArg,
+      text: z.string().optional().describe("Text to type."),
+      addNewLine: z.boolean().optional().describe("Press Enter after the text (default true)."),
+      key: z.enum(["ctrl+c", "ctrl+d", "ctrl+z", "enter", "escape", "tab", "up", "down"]).optional().describe("Key to send after the text."),
+      show: z.boolean().optional().describe("Reveal the terminal panel without taking focus (default true)."),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  async ({ windowId, ...params }) => {
+    try {
+      const { conn, result } = await call(windowId, "send_terminal_input", clean(params));
       return ok(json({ windowId: conn.windowId, ...(result as object) }));
     } catch (err) {
       return fail(err);
