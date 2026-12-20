@@ -44,7 +44,7 @@ export interface ActiveEditorSummary {
 
 export interface WindowState {
   focused: boolean;
-  /** os.hostname() of the machine running the VS Code UI (e.g. FRANKPC, FRANKNOTE). */
+  /** os.hostname() of the machine running the VS Code UI (e.g. DESKTOP-PC, LAPTOP). */
   machineName: string;
   /** vscode.env.remoteName, or "local" (e.g. "wsl", "ssh-remote"). */
   remoteName: string;
